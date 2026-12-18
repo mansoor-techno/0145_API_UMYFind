@@ -91,6 +91,103 @@ function normalizeCustomFields(fields = []) {
   }));
 }
 
+
+const REPORT_TYPES = ['LOST', 'FOUND'];
+const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+function todayString() {
+  const now = new Date();
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
+}
+
+// Multipart forms send everything as text: "true" / "1" -> true
+const toBool = (v) => v === true || v === 'true' || v === '1' || v === 1;
+
+function parseAttributes(raw) {
+  if (raw === undefined || raw === null || raw === '') return {};
+  if (typeof raw === 'object') return raw;
+  try {
+    const value = JSON.parse(raw);
+    return value && typeof value === 'object' && !Array.isArray(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * REP-1 to REP-4. Checks a report form against its category's custom fields.
+ * Returns { errors, data } where data holds the cleaned values.
+ */
+function validateReport(body, category, { hasPhoto }) {
+  const errors = {};
+  const type = String(body.type || '').toUpperCase();
+  if (!REPORT_TYPES.includes(type)) errors.type = 'Choose Lost or Found';
+
+  const title = String(body.title || '').trim();
+  if (title.length < 5 || title.length > 100) errors.title = 'Title must be 5 to 100 characters';
+
+  const description = String(body.description || '').trim();
+  if (description.length > 500) errors.description = 'Description can be at most 500 characters';
+
+  if (!category) errors.categoryId = 'Choose a category';
+
+  const location = String(body.location || '').trim();
+  if (!location) errors.location = 'Location is required';
+  else if (location.length > 150) errors.location = 'Location is too long';
+
+  const eventDate = String(body.eventDate || '').trim();
+  if (!DATE_RE.test(eventDate) || Number.isNaN(Date.parse(eventDate))) errors.eventDate = 'Choose a valid date';
+  else if (eventDate > todayString()) errors.eventDate = 'Date cannot be in the future';
+
+  // REP-2: found items need a photo and the place where the item is kept now
+  const storageLocation = String(body.storageLocation || '').trim();
+  if (type === 'FOUND') {
+    if (!storageLocation) errors.storageLocation = 'Say where the item is kept now';
+    if (!hasPhoto) errors.photo = 'A photo is required for found items';
+  }
+  if (storageLocation.length > 150) errors.storageLocation = 'Storage location is too long';
+
+  // REP-3: dynamic fields defined by the category
+  const rawAttributes = parseAttributes(body.attributes);
+  const attributes = {};
+  if (rawAttributes === null) {
+    errors.attributes = 'Extra fields are not valid';
+  } else if (category) {
+    for (const field of category.customFields) {
+      const value = rawAttributes[field.key] === undefined ? '' : String(rawAttributes[field.key]).trim();
+      if (!value) {
+        if (field.required) errors[`attributes.${field.key}`] = `${field.label} is required`;
+        continue;
+      }
+      if (field.type === 'number' && Number.isNaN(Number(value))) {
+        errors[`attributes.${field.key}`] = `${field.label} must be a number`;
+        continue;
+      }
+      if (value.length > 100) {
+        errors[`attributes.${field.key}`] = `${field.label} is too long`;
+        continue;
+      }
+      attributes[field.key] = value;
+    }
+  }
+
+  return {
+    errors,
+    data: {
+      type,
+      title,
+      description: description || null,
+      categoryId: category ? category.id : null,
+      location,
+      eventDate,
+      storageLocation: type === 'FOUND' ? storageLocation : storageLocation || null,
+      attributes,
+      showContact: toBool(body.showContact),
+    },
+  };
+}
+
 module.exports = {
   isBlank,
   validatePassword,
@@ -99,4 +196,6 @@ module.exports = {
   validateCategory,
   normalizeCustomFields,
   CATEGORY_ICONS,
+  REPORT_TYPES,
+  validateReport,
 };
