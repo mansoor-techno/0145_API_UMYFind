@@ -84,7 +84,13 @@ All responses use `{ "success": true, "message": "...", "data": ... }`. Errors u
 | DELETE | `/api/claims/:id` | Claimant while PENDING | Done |
 | PATCH | `/api/claims/:id/review` (`decision`, `note`) | Admin | Done |
 | GET | `/uploads/:filename` | Public | Done |
-| | Users, dashboard, report status | | Week 3 |
+| PATCH | `/api/reports/:id/status` (`status`: OPEN↔CLOSED, CLAIMED→RETURNED) | Admin | Done |
+| GET | `/api/users?q=&active=true\|false&page=` | Admin | Done |
+| POST | `/api/users` | Admin | Done |
+| GET / PUT / DELETE | `/api/users/:id` (delete only without reports or claims) | Admin | Done |
+| PUT | `/api/users/me` (`fullName`, `phone`) | Logged in | Done |
+| PUT | `/api/users/me/password` (`currentPassword`, `newPassword`) | Logged in | Done |
+| GET | `/api/admin/stats` | Admin | Done |
 
 ## Progress Mingguan (Weekly Progress)
 
@@ -103,5 +109,6 @@ All responses use `{ "success": true, "message": "...", "data": ... }`. Errors u
 
 ### 📅 Minggu 3 / Week 3 (21 Dec 2026 – 27 Dec 2026)
 
-- **Separate API repository**: backend moved here from the mobile repository with its commit history.
-- Planned: claim requests API with admin review (SRS 3.4), user management and profile (SRS 3.6), dashboard statistics and report status (SRS 3.9).
+- **Separate API repository** – `feature/api-repo-setup` (`da80b54`, `a2e7a65`, `f02508f`): as the lecturer asked, the backend moved here from the mobile repository with its commit history, plus its own `.gitignore` and README.
+- **Claim requests (SRS 3.4)** – `feature/claims-api` (`36619a6`, `6a00f07`, `f57dd07`, `d830352`, `35089e9`): claim and review validation (CLM-3, CLM-8), claim model with search and approval in one database transaction (CLM-7, CLM-9, SAFE-2), claim endpoints for students and admins (CLM-1 to CLM-11), proof photos removed with their report.
+- **Users, profile, dashboard and status (SRS 3.6, 3.9)** – `feature/users-dashboard-api` (`3d081b4`, `91fee14`, `71a24cc`, `440d3fd`): student search, admin edit, deactivate (logs the student out everywhere) and delete only without activity (USR-1 to USR-5), own profile and password change (USR-6), report status transitions (DSH-4), dashboard counters and newest reports (DSH-1, DSH-2).
