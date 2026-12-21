@@ -1,5 +1,6 @@
 const Report = require('../models/report.model');
 const Category = require('../models/category.model');
+const Claim = require('../models/claim.model');
 const { ApiError, ok, created } = require('../utils/response');
 const { validateReport, REPORT_TYPES } = require('../utils/validators');
 const { publicUrl, removeUpload } = require('../middleware/upload');
@@ -113,9 +114,37 @@ async function remove(req, res) {
   if (!isAdmin && report.approvedClaimCount > 0) {
     throw new ApiError(409, 'This report has an approved claim and cannot be deleted');
   }
+  const proofPhotos = await Claim.proofPhotosForReport(id);
   await Report.remove(id); // claims are deleted by ON DELETE CASCADE
   removeUpload(row.photo_url);
+  proofPhotos.forEach(removeUpload);
   return ok(res, null, 'Report deleted');
 }
 
-module.exports = { list, mine, getOne, create, update, remove };
+// DSH-4: the only status changes an admin may make. CLAIMED is set only by an
+// approved claim (CLM-9).
+const ALLOWED_TRANSITIONS = {
+  OPEN: ['CLOSED'],
+  CLOSED: ['OPEN'],
+  CLAIMED: ['RETURNED'],
+  RETURNED: [],
+};
+
+// PATCH /api/reports/:id/status (admin)
+async function changeStatus(req, res) {
+  const id = parseId(req.params.id);
+  const { row } = await loadReport(id, req.user);
+  const next = String(req.body.status || '').toUpperCase();
+  if (!STATUSES.includes(next)) {
+    throw new ApiError(400, 'Please check the status', { status: 'Choose OPEN, CLOSED or RETURNED' });
+  }
+  const allowed = ALLOWED_TRANSITIONS[row.status] || [];
+  if (!allowed.includes(next)) {
+    throw new ApiError(409, `A ${row.status} report cannot be changed to ${next}`);
+  }
+  await Report.updateStatus(id, next);
+  const { report } = await loadReport(id, req.user);
+  return ok(res, { report }, 'Status updated');
+}
+
+module.exports = { list, mine, getOne, create, update, remove, changeStatus, ALLOWED_TRANSITIONS };

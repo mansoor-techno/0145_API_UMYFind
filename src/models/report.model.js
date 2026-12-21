@@ -147,4 +147,8 @@ async function remove(id) {
   await pool.query('DELETE FROM item_reports WHERE id = ?', [id]);
 }
 
-module.exports = { toReport, search, findRowById, create, update, remove };
+async function updateStatus(id, status) {
+  await pool.query('UPDATE item_reports SET status = ? WHERE id = ?', [status, id]);
+}
+
+module.exports = { toReport, search, findRowById, create, update, updateStatus, remove };
