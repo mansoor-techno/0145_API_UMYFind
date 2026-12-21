@@ -188,6 +188,35 @@ function validateReport(body, category, { hasPhoto }) {
   };
 }
 
+const CLAIM_STATUSES = ['PENDING', 'APPROVED', 'REJECTED'];
+
+// CLM-3: proof of ownership (20 to 500 characters) and a contact phone number.
+function validateClaim(body) {
+  const errors = {};
+  const proofDescription = String(body.proofDescription || '').trim();
+  if (proofDescription.length < 20) errors.proofDescription = 'Describe your proof in at least 20 characters';
+  else if (proofDescription.length > 500) errors.proofDescription = 'Proof can be at most 500 characters';
+
+  const contactPhone = String(body.contactPhone || '').trim();
+  if (!contactPhone) errors.contactPhone = 'Phone number is required';
+  else if (!PHONE_RE.test(contactPhone)) errors.contactPhone = 'Phone number is not valid';
+
+  return { errors, data: { proofDescription, contactPhone } };
+}
+
+// CLM-8: approve or reject. A note is required when rejecting.
+function validateReview(body) {
+  const errors = {};
+  const decision = String(body.decision || '').toUpperCase();
+  if (!['APPROVED', 'REJECTED'].includes(decision)) errors.decision = 'Choose Approve or Reject';
+
+  const note = String(body.note || '').trim();
+  if (decision === 'REJECTED' && !note) errors.note = 'Write why the claim is rejected';
+  if (note.length > 255) errors.note = 'Note can be at most 255 characters';
+
+  return { errors, data: { decision, note: note || null } };
+}
+
 module.exports = {
   isBlank,
   validatePassword,
@@ -198,4 +227,7 @@ module.exports = {
   CATEGORY_ICONS,
   REPORT_TYPES,
   validateReport,
+  CLAIM_STATUSES,
+  validateClaim,
+  validateReview,
 };
