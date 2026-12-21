@@ -4,6 +4,7 @@ const cors = require('cors');
 const authRoutes = require('./routes/auth.routes');
 const categoryRoutes = require('./routes/categories.routes');
 const reportRoutes = require('./routes/reports.routes');
+const claimRoutes = require('./routes/claims.routes');
 const { notFound, errorHandler } = require('./middleware/error');
 
 const app = express();
@@ -21,6 +22,7 @@ app.get('/api/health', (req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/reports', reportRoutes);
+app.use('/api/claims', claimRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
