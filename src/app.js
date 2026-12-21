@@ -5,6 +5,8 @@ const authRoutes = require('./routes/auth.routes');
 const categoryRoutes = require('./routes/categories.routes');
 const reportRoutes = require('./routes/reports.routes');
 const claimRoutes = require('./routes/claims.routes');
+const userRoutes = require('./routes/users.routes');
+const adminRoutes = require('./routes/admin.routes');
 const { notFound, errorHandler } = require('./middleware/error');
 
 const app = express();
@@ -23,6 +25,8 @@ app.use('/api/auth', authRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/claims', claimRoutes);
+app.use('/api/users', userRoutes);
+app.use('/api/admin', adminRoutes);
 
 app.use(notFound);
 app.use(errorHandler);
