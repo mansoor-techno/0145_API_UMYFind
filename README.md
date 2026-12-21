@@ -76,8 +76,15 @@ All responses use `{ "success": true, "message": "...", "data": ... }`. Errors u
 | POST | `/api/reports` (multipart, field `photo`) | Logged in | Done |
 | PUT | `/api/reports/:id` (multipart) | Owner while OPEN, or admin | Done |
 | DELETE | `/api/reports/:id` | Owner, or admin | Done |
+| POST | `/api/reports/:id/claims` (multipart, optional `photo`) | Student | Done |
+| GET | `/api/claims/mine?q=&status=&page=` | Student | Done |
+| GET | `/api/claims?q=&status=&reportId=&page=` | Admin | Done |
+| GET | `/api/claims/:id` | Claimant, Admin | Done |
+| PUT | `/api/claims/:id` (multipart, `removePhoto=true` to clear) | Claimant while PENDING | Done |
+| DELETE | `/api/claims/:id` | Claimant while PENDING | Done |
+| PATCH | `/api/claims/:id/review` (`decision`, `note`) | Admin | Done |
 | GET | `/uploads/:filename` | Public | Done |
-| | Claims, users, dashboard, report status | | Week 3 |
+| | Users, dashboard, report status | | Week 3 |
 
 ## Progress Mingguan (Weekly Progress)
 
