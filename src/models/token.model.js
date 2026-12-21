@@ -24,4 +24,9 @@ async function revoke(tokenHash) {
   );
 }
 
-module.exports = { save, findValid, revoke };
+// Logs a user out everywhere, for example after deactivation or a password change.
+async function revokeAllForUser(userId) {
+  await pool.query('UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = ? AND revoked_at IS NULL', [userId]);
+}
+
+module.exports = { save, findValid, revoke, revokeAllForUser };
