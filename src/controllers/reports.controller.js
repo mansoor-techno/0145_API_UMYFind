@@ -1,5 +1,6 @@
 const Report = require('../models/report.model');
 const Category = require('../models/category.model');
+const Claim = require('../models/claim.model');
 const { ApiError, ok, created } = require('../utils/response');
 const { validateReport, REPORT_TYPES } = require('../utils/validators');
 const { publicUrl, removeUpload } = require('../middleware/upload');
@@ -113,8 +114,10 @@ async function remove(req, res) {
   if (!isAdmin && report.approvedClaimCount > 0) {
     throw new ApiError(409, 'This report has an approved claim and cannot be deleted');
   }
+  const proofPhotos = await Claim.proofPhotosForReport(id);
   await Report.remove(id); // claims are deleted by ON DELETE CASCADE
   removeUpload(row.photo_url);
+  proofPhotos.forEach(removeUpload);
   return ok(res, null, 'Report deleted');
 }
 
