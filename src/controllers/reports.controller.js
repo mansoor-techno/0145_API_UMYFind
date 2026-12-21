@@ -121,4 +121,30 @@ async function remove(req, res) {
   return ok(res, null, 'Report deleted');
 }
 
-module.exports = { list, mine, getOne, create, update, remove };
+// DSH-4: the only status changes an admin may make. CLAIMED is set only by an
+// approved claim (CLM-9).
+const ALLOWED_TRANSITIONS = {
+  OPEN: ['CLOSED'],
+  CLOSED: ['OPEN'],
+  CLAIMED: ['RETURNED'],
+  RETURNED: [],
+};
+
+// PATCH /api/reports/:id/status (admin)
+async function changeStatus(req, res) {
+  const id = parseId(req.params.id);
+  const { row } = await loadReport(id, req.user);
+  const next = String(req.body.status || '').toUpperCase();
+  if (!STATUSES.includes(next)) {
+    throw new ApiError(400, 'Please check the status', { status: 'Choose OPEN, CLOSED or RETURNED' });
+  }
+  const allowed = ALLOWED_TRANSITIONS[row.status] || [];
+  if (!allowed.includes(next)) {
+    throw new ApiError(409, `A ${row.status} report cannot be changed to ${next}`);
+  }
+  await Report.updateStatus(id, next);
+  const { report } = await loadReport(id, req.user);
+  return ok(res, { report }, 'Status updated');
+}
+
+module.exports = { list, mine, getOne, create, update, remove, changeStatus, ALLOWED_TRANSITIONS };
