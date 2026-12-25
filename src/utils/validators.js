@@ -1,6 +1,8 @@
 // Server-side validation (SEC-4). Each function returns an object of
 // field -> message. An empty object means the input is valid.
 
+const { todayString } = require('./dates');
+
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const NIM_RE = /^\d{8,15}$/;
 const PHONE_RE = /^\+?\d{9,15}$/;
@@ -94,12 +96,6 @@ function normalizeCustomFields(fields = []) {
 
 const REPORT_TYPES = ['LOST', 'FOUND'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function todayString() {
-  const now = new Date();
-  const pad = (n) => String(n).padStart(2, '0');
-  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
-}
 
 // Multipart forms send everything as text: "true" / "1" -> true
 const toBool = (v) => v === true || v === 'true' || v === '1' || v === 1;

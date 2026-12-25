@@ -40,7 +40,7 @@ async function loadReport(id, viewer) {
 // GET /api/reports
 async function list(req, res) {
   const { filters, page } = readFilters(req.query);
-  // Admins also see CLOSED reports; students only when they filter for them.
+  // CLOSED reports are hidden from students. Their own still show in My Reports.
   filters.includeClosed = req.user.role === 'ADMIN';
   const result = await Report.search(filters, page, PAGE_SIZE, req.user);
   return ok(res, result);

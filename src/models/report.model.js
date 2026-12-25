@@ -1,15 +1,5 @@
 const pool = require('../config/db');
 
-function parseJson(value, fallback) {
-  if (value === null || value === undefined) return fallback;
-  if (typeof value === 'object') return value;
-  try {
-    return JSON.parse(value);
-  } catch {
-    return fallback;
-  }
-}
-
 /**
  * Turns a row into the JSON the app receives.
  * The reporter's phone is only included when they chose to show it (REP-7, SEC-8).
@@ -25,7 +15,7 @@ function toReport(row, viewer) {
     eventDate: row.event_date,
     storageLocation: row.storage_location,
     photoUrl: row.photo_url,
-    attributes: parseJson(row.attributes, {}),
+    attributes: row.attributes || {},
     showContact: Boolean(row.show_contact),
     status: row.status,
     createdAt: row.created_at,
@@ -34,7 +24,7 @@ function toReport(row, viewer) {
       id: row.category_id,
       name: row.category_name,
       icon: row.category_icon,
-      customFields: parseJson(row.category_fields, []),
+      customFields: row.category_fields,
     },
     reporter: {
       id: row.user_id,
@@ -65,42 +55,26 @@ async function search(filters, page, limit, viewer) {
   const where = [];
   const params = [];
 
-  if (filters.q) {
-    where.push('(r.title LIKE ? OR r.description LIKE ? OR r.location LIKE ?)');
-    const like = `%${filters.q}%`;
-    params.push(like, like, like);
-  }
-  if (filters.type) {
-    where.push('r.type = ?');
-    params.push(filters.type);
-  }
-  if (filters.categoryId) {
-    where.push('r.category_id = ?');
-    params.push(filters.categoryId);
-  }
-  if (filters.status) {
-    where.push('r.status = ?');
-    params.push(filters.status);
-  } else if (!filters.includeClosed) {
-    where.push("r.status <> 'CLOSED'");
-  }
-  if (filters.from) {
-    where.push('r.event_date >= ?');
-    params.push(filters.from);
-  }
-  if (filters.to) {
-    where.push('r.event_date <= ?');
-    params.push(filters.to);
-  }
-  if (filters.userId) {
-    where.push('r.user_id = ?');
-    params.push(filters.userId);
-  }
+  // Adds one condition; "?" in the text becomes the number of its placeholder.
+  const add = (condition, value) => {
+    params.push(value);
+    where.push(condition.replaceAll('?', `$${params.length}`));
+  };
+
+  if (filters.q) add('(r.title ILIKE ? OR r.description ILIKE ? OR r.location ILIKE ?)', `%${filters.q}%`);
+  if (filters.type) add('r.type = ?', filters.type);
+  if (filters.categoryId) add('r.category_id = ?', filters.categoryId);
+  if (filters.status) add('r.status = ?', filters.status);
+  if (!filters.includeClosed) where.push("r.status <> 'CLOSED'");
+  if (filters.from) add('r.event_date >= ?', filters.from);
+  if (filters.to) add('r.event_date <= ?', filters.to);
+  if (filters.userId) add('r.user_id = ?', filters.userId);
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM item_reports r ${whereSql}`, params);
-  const [rows] = await pool.query(
-    `${BASE_SELECT} ${whereSql} ORDER BY r.created_at DESC, r.id DESC LIMIT ? OFFSET ?`,
+  const { rows: [{ total }] } = await pool.query(`SELECT COUNT(*) AS total FROM item_reports r ${whereSql}`, params);
+  const { rows } = await pool.query(
+    `${BASE_SELECT} ${whereSql} ORDER BY r.created_at DESC, r.id DESC
+     LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, limit, (page - 1) * limit],
   );
   return {
@@ -112,30 +86,31 @@ async function search(filters, page, limit, viewer) {
 }
 
 async function findRowById(id) {
-  const [rows] = await pool.query(`${BASE_SELECT} WHERE r.id = ?`, [id]);
+  const { rows } = await pool.query(`${BASE_SELECT} WHERE r.id = $1`, [id]);
   return rows[0] || null;
 }
 
 async function create(data) {
-  const [result] = await pool.query(
+  const { rows } = await pool.query(
     `INSERT INTO item_reports
        (user_id, category_id, type, title, description, location, event_date,
         storage_location, photo_url, attributes, show_contact)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+     RETURNING id`,
     [
       data.userId, data.categoryId, data.type, data.title, data.description, data.location,
       data.eventDate, data.storageLocation, data.photoUrl, JSON.stringify(data.attributes), data.showContact,
     ],
   );
-  return result.insertId;
+  return rows[0].id;
 }
 
 async function update(id, data) {
   await pool.query(
     `UPDATE item_reports
-     SET category_id = ?, type = ?, title = ?, description = ?, location = ?, event_date = ?,
-         storage_location = ?, photo_url = ?, attributes = ?, show_contact = ?
-     WHERE id = ?`,
+     SET category_id = $1, type = $2, title = $3, description = $4, location = $5, event_date = $6,
+         storage_location = $7, photo_url = $8, attributes = $9, show_contact = $10
+     WHERE id = $11`,
     [
       data.categoryId, data.type, data.title, data.description, data.location, data.eventDate,
       data.storageLocation, data.photoUrl, JSON.stringify(data.attributes), data.showContact, id,
@@ -144,11 +119,11 @@ async function update(id, data) {
 }
 
 async function remove(id) {
-  await pool.query('DELETE FROM item_reports WHERE id = ?', [id]);
+  await pool.query('DELETE FROM item_reports WHERE id = $1', [id]);
 }
 
 async function updateStatus(id, status) {
-  await pool.query('UPDATE item_reports SET status = ? WHERE id = ?', [status, id]);
+  await pool.query('UPDATE item_reports SET status = $1 WHERE id = $2', [status, id]);
 }
 
 module.exports = { toReport, search, findRowById, create, update, updateStatus, remove };

@@ -1,23 +1,11 @@
 const pool = require('../config/db');
 
-function parseFields(value) {
-  if (Array.isArray(value)) return value;
-  if (typeof value === 'string') {
-    try {
-      return JSON.parse(value);
-    } catch {
-      return [];
-    }
-  }
-  return [];
-}
-
 function toCategory(row) {
   return {
     id: row.id,
     name: row.name,
     icon: row.icon,
-    customFields: parseFields(row.custom_fields),
+    customFields: row.custom_fields,
     reportCount: Number(row.report_count || 0),
     createdAt: row.created_at,
     updatedAt: row.updated_at,
@@ -34,10 +22,10 @@ async function findAll(q) {
   const params = [];
   let where = '';
   if (q) {
-    where = 'WHERE c.name LIKE ?';
+    where = 'WHERE c.name ILIKE $1';
     params.push(`%${q}%`);
   }
-  const [rows] = await pool.query(
+  const { rows } = await pool.query(
     `${SELECT_WITH_COUNT} ${where} GROUP BY c.id ORDER BY c.name`,
     params,
   );
@@ -45,33 +33,33 @@ async function findAll(q) {
 }
 
 async function findById(id) {
-  const [rows] = await pool.query(`${SELECT_WITH_COUNT} WHERE c.id = ? GROUP BY c.id`, [id]);
+  const { rows } = await pool.query(`${SELECT_WITH_COUNT} WHERE c.id = $1 GROUP BY c.id`, [id]);
   return rows[0] ? toCategory(rows[0]) : null;
 }
 
 async function nameTaken(name, exceptId = 0) {
-  const [rows] = await pool.query('SELECT id FROM categories WHERE name = ? AND id <> ?', [name, exceptId]);
+  const { rows } = await pool.query('SELECT id FROM categories WHERE LOWER(name) = LOWER($1) AND id <> $2', [name, exceptId]);
   return rows.length > 0;
 }
 
 async function create({ name, icon, customFields }) {
-  const [result] = await pool.query(
-    'INSERT INTO categories (name, icon, custom_fields) VALUES (?, ?, ?)',
+  const { rows } = await pool.query(
+    'INSERT INTO categories (name, icon, custom_fields) VALUES ($1, $2, $3) RETURNING id',
     [name, icon, JSON.stringify(customFields)],
   );
-  return findById(result.insertId);
+  return findById(rows[0].id);
 }
 
 async function update(id, { name, icon, customFields }) {
   await pool.query(
-    'UPDATE categories SET name = ?, icon = ?, custom_fields = ? WHERE id = ?',
+    'UPDATE categories SET name = $1, icon = $2, custom_fields = $3 WHERE id = $4',
     [name, icon, JSON.stringify(customFields), id],
   );
   return findById(id);
 }
 
 async function remove(id) {
-  await pool.query('DELETE FROM categories WHERE id = ?', [id]);
+  await pool.query('DELETE FROM categories WHERE id = $1', [id]);
 }
 
 module.exports = { findAll, findById, nameTaken, create, update, remove };

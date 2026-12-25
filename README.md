@@ -7,7 +7,7 @@ REST API for **UMYFind – Aplikasi Pelaporan dan Pencarian Barang Hilang di Lin
 | Student | Mohammed Mansoor Abdullah Abdo – NIM 20240140145 |
 | Course | Mobile App Development 2026 |
 | Lecturer | HARIS, S.T., M.Eng. |
-| Mobile repository | [0145_UMYFind-](https://github.com/mansoor-techno/0145_UMYFind-) (Android app, Jetpack Compose) |
+| Mobile repository | [0145_UMYFind](https://github.com/mansoor-techno/0145_UMYFind) (Android app, Jetpack Compose) |
 | API repository | This repository |
 
 This backend was first built in the `backend/` folder of the mobile repository. It was moved here with its full commit history, as the lecturer asked for a separate API repository.
@@ -17,43 +17,58 @@ This backend was first built in the `backend/` folder of the mobile repository. 
 | Part | Technology |
 | --- | --- |
 | Runtime | Node.js 20, Express |
-| Database | MySQL 8.0 (mysql2) |
+| Database | PostgreSQL in the cloud on Neon (pg) |
 | Auth | JWT access token (15 min) + rotating refresh token (7 days), bcrypt |
 | Uploads | multer, JPG or PNG up to 5 MB, random file names |
 
 ## Project structure
 
 ```
-database/schema.sql      MySQL tables (SRS 6.1)
+database/schema.sql      PostgreSQL tables (SRS 6.1)
 database/seed.sql        Admin account and default categories
 database/init.js         Runs schema.sql or seed.sql (npm run db:init / db:seed)
-src/config/              Environment and MySQL pool
+database/demo.js         Demo students, reports and claims (npm run db:demo)
+database/backup.js       Backup with pg_dump into backups/ (npm run db:backup)
+src/config/              Environment and PostgreSQL pool
 src/routes/              URL -> controller
 src/controllers/         Request handling and validation
 src/models/              SQL queries
 src/middleware/          JWT auth, role check, photo upload, errors
-src/utils/               Response envelope, validators, tokens
+src/utils/               Response envelope, validators, tokens, dates
 uploads/                 Uploaded report photos (not committed)
 ```
 
 ## How to run
 
-1. Start MySQL 8 (for example from XAMPP).
+1. Create a project on [Neon](https://neon.tech) and copy its connection string (any PostgreSQL server also works).
 2. Install and configure:
 
 ```bash
 npm install
 cp .env.example .env      # on Windows: copy .env.example .env
-# open .env and set DB_PASSWORD and a long JWT_SECRET
-npm run db:init           # creates the umyfind database and tables
+# open .env and set DATABASE_URL (from Neon) and a long JWT_SECRET
+npm run db:init           # creates the tables
 npm run db:seed           # adds the admin account and categories
+npm run db:demo           # optional: demo students, reports and claims
 npm start                 # API on http://localhost:3000
 ```
 
 Check it works: open http://localhost:3000/api/health in a browser.
 The Android emulator reaches this server at `http://10.0.2.2:3000/api/`.
 
-Demo admin: `admin@umyfind.ac.id` / `Admin12345`.
+### Demo accounts
+
+| Role | Email | Password |
+| --- | --- | --- |
+| Admin | admin@umyfind.ac.id | Admin12345 |
+| Student | aisyah@umyfind.test | Student12345 |
+| Student | dewi@umyfind.test | Student12345 |
+
+`npm run db:demo` rebuilds the demo data. It replaces only the `@umyfind.test` accounts and what they posted.
+
+### Backup
+
+`npm run db:backup` saves the whole database as an SQL file in `backups/` (not committed). It needs the PostgreSQL client tools (`pg_dump`) on the computer.
 
 ## REST API
 
@@ -112,3 +127,4 @@ All responses use `{ "success": true, "message": "...", "data": ... }`. Errors u
 - **Separate API repository** – `feature/api-repo-setup` (`da80b54`, `a2e7a65`, `f02508f`): as the lecturer asked, the backend moved here from the mobile repository with its commit history, plus its own `.gitignore` and README.
 - **Claim requests (SRS 3.4)** – `feature/claims-api` (`36619a6`, `6a00f07`, `f57dd07`, `d830352`, `35089e9`): claim and review validation (CLM-3, CLM-8), claim model with search and approval in one database transaction (CLM-7, CLM-9, SAFE-2), claim endpoints for students and admins (CLM-1 to CLM-11), proof photos removed with their report.
 - **Users, profile, dashboard and status (SRS 3.6, 3.9)** – `feature/users-dashboard-api` (`3d081b4`, `91fee14`, `71a24cc`, `440d3fd`): student search, admin edit, deactivate (logs the student out everywhere) and delete only without activity (USR-1 to USR-5), own profile and password change (USR-6), report status transitions (DSH-4), dashboard counters and newest reports (DSH-1, DSH-2).
+- **PostgreSQL on Neon (SRS 6.1)** – `feature/postgres-neon` (`3e851a1`, `b32c7a0`, `4112949`, `a9cd24f`, `4627d2a`, `6c51b1e`): schema, seed and all queries moved from MySQL to PostgreSQL, connection through `DATABASE_URL`, demo data script with photos, backup script with `pg_dump` (SAFE-4).
