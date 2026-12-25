@@ -5,10 +5,10 @@ const pool = require('./config/db');
 async function start() {
   try {
     await pool.query('SELECT 1');
-    console.log('Connected to MySQL');
+    console.log('Connected to PostgreSQL');
   } catch (err) {
-    console.error('Cannot connect to MySQL:', err.message);
-    console.error('Check DB_* values in .env and that MySQL is running.');
+    console.error('Cannot connect to PostgreSQL:', err.message);
+    console.error('Check DATABASE_URL in .env and your internet connection.');
     process.exit(1);
   }
 
