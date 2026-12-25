@@ -62,31 +62,26 @@ async function search(filters, page, limit, viewer) {
   const where = [];
   const params = [];
 
+  // Adds one condition; "?" in the text becomes the number of its placeholder.
+  const add = (condition, value) => {
+    params.push(value);
+    where.push(condition.replaceAll('?', `$${params.length}`));
+  };
+
   if (filters.q) {
-    const like = `%${filters.q}%`;
-    if (filters.searchStudents) {
-      where.push('(r.title LIKE ? OR u.full_name LIKE ? OR u.nim LIKE ?)');
-      params.push(like, like, like);
-    } else {
-      where.push('r.title LIKE ?');
-      params.push(like);
-    }
+    add(
+      filters.searchStudents
+        ? '(r.title ILIKE ? OR u.full_name ILIKE ? OR u.nim ILIKE ?)'
+        : 'r.title ILIKE ?',
+      `%${filters.q}%`,
+    );
   }
-  if (filters.status) {
-    where.push('cr.status = ?');
-    params.push(filters.status);
-  }
-  if (filters.claimantId) {
-    where.push('cr.claimant_id = ?');
-    params.push(filters.claimantId);
-  }
-  if (filters.reportId) {
-    where.push('cr.report_id = ?');
-    params.push(filters.reportId);
-  }
+  if (filters.status) add('cr.status = ?', filters.status);
+  if (filters.claimantId) add('cr.claimant_id = ?', filters.claimantId);
+  if (filters.reportId) add('cr.report_id = ?', filters.reportId);
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const [[{ total }]] = await pool.query(
+  const { rows: [{ total }] } = await pool.query(
     `SELECT COUNT(*) AS total
      FROM claim_requests cr
      JOIN item_reports r ON r.id = cr.report_id
@@ -94,8 +89,9 @@ async function search(filters, page, limit, viewer) {
      ${whereSql}`,
     params,
   );
-  const [rows] = await pool.query(
-    `${BASE_SELECT} ${whereSql} ORDER BY cr.created_at DESC, cr.id DESC LIMIT ? OFFSET ?`,
+  const { rows } = await pool.query(
+    `${BASE_SELECT} ${whereSql} ORDER BY cr.created_at DESC, cr.id DESC
+     LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,
     [...params, limit, (page - 1) * limit],
   );
   return {
@@ -107,14 +103,14 @@ async function search(filters, page, limit, viewer) {
 }
 
 async function findRowById(id) {
-  const [rows] = await pool.query(`${BASE_SELECT} WHERE cr.id = ?`, [id]);
+  const { rows } = await pool.query(`${BASE_SELECT} WHERE cr.id = $1`, [id]);
   return rows[0] || null;
 }
 
 // CLM-2: a student can have only one PENDING claim per report.
 async function hasPendingClaim(reportId, claimantId) {
-  const [rows] = await pool.query(
-    "SELECT id FROM claim_requests WHERE report_id = ? AND claimant_id = ? AND status = 'PENDING' LIMIT 1",
+  const { rows } = await pool.query(
+    "SELECT id FROM claim_requests WHERE report_id = $1 AND claimant_id = $2 AND status = 'PENDING' LIMIT 1",
     [reportId, claimantId],
   );
   return rows.length > 0;
@@ -123,36 +119,37 @@ async function hasPendingClaim(reportId, claimantId) {
 // Proof photos of every claim on a report, so they can be removed from disk
 // when the report is deleted (its claims go with it by ON DELETE CASCADE).
 async function proofPhotosForReport(reportId) {
-  const [rows] = await pool.query(
-    'SELECT proof_photo_url FROM claim_requests WHERE report_id = ? AND proof_photo_url IS NOT NULL',
+  const { rows } = await pool.query(
+    'SELECT proof_photo_url FROM claim_requests WHERE report_id = $1 AND proof_photo_url IS NOT NULL',
     [reportId],
   );
   return rows.map((row) => row.proof_photo_url);
 }
 
 async function create(data) {
-  const [result] = await pool.query(
+  const { rows } = await pool.query(
     `INSERT INTO claim_requests (report_id, claimant_id, proof_description, proof_photo_url, contact_phone)
-     VALUES (?, ?, ?, ?, ?)`,
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id`,
     [data.reportId, data.claimantId, data.proofDescription, data.proofPhotoUrl, data.contactPhone],
   );
-  return result.insertId;
+  return rows[0].id;
 }
 
 async function update(id, data) {
   await pool.query(
-    'UPDATE claim_requests SET proof_description = ?, proof_photo_url = ?, contact_phone = ? WHERE id = ?',
+    'UPDATE claim_requests SET proof_description = $1, proof_photo_url = $2, contact_phone = $3 WHERE id = $4',
     [data.proofDescription, data.proofPhotoUrl, data.contactPhone, id],
   );
 }
 
 async function remove(id) {
-  await pool.query('DELETE FROM claim_requests WHERE id = ?', [id]);
+  await pool.query('DELETE FROM claim_requests WHERE id = $1', [id]);
 }
 
 async function reject(id, adminId, note) {
   await pool.query(
-    "UPDATE claim_requests SET status = 'REJECTED', admin_note = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?",
+    "UPDATE claim_requests SET status = 'REJECTED', admin_note = $1, reviewed_by = $2, reviewed_at = NOW() WHERE id = $3",
     [note, adminId, id],
   );
 }
@@ -164,32 +161,32 @@ async function reject(id, adminId, note) {
  * Returns false when the report is no longer OPEN.
  */
 async function approve(id, reportId, adminId, note) {
-  const conn = await pool.getConnection();
+  const client = await pool.connect();
   try {
-    await conn.beginTransaction();
-    const [[report]] = await conn.query('SELECT status FROM item_reports WHERE id = ? FOR UPDATE', [reportId]);
+    await client.query('BEGIN');
+    const { rows: [report] } = await client.query('SELECT status FROM item_reports WHERE id = $1 FOR UPDATE', [reportId]);
     if (!report || report.status !== 'OPEN') {
-      await conn.rollback();
+      await client.query('ROLLBACK');
       return false;
     }
-    await conn.query(
-      "UPDATE claim_requests SET status = 'APPROVED', admin_note = ?, reviewed_by = ?, reviewed_at = NOW() WHERE id = ?",
+    await client.query(
+      "UPDATE claim_requests SET status = 'APPROVED', admin_note = $1, reviewed_by = $2, reviewed_at = NOW() WHERE id = $3",
       [note, adminId, id],
     );
-    await conn.query("UPDATE item_reports SET status = 'CLAIMED' WHERE id = ?", [reportId]);
-    await conn.query(
+    await client.query("UPDATE item_reports SET status = 'CLAIMED' WHERE id = $1", [reportId]);
+    await client.query(
       `UPDATE claim_requests
-       SET status = 'REJECTED', admin_note = 'Another claim was approved', reviewed_by = ?, reviewed_at = NOW()
-       WHERE report_id = ? AND id <> ? AND status = 'PENDING'`,
+       SET status = 'REJECTED', admin_note = 'Another claim was approved', reviewed_by = $1, reviewed_at = NOW()
+       WHERE report_id = $2 AND id <> $3 AND status = 'PENDING'`,
       [adminId, reportId, id],
     );
-    await conn.commit();
+    await client.query('COMMIT');
     return true;
   } catch (err) {
-    await conn.rollback();
+    await client.query('ROLLBACK');
     throw err;
   } finally {
-    conn.release();
+    client.release();
   }
 }
 
